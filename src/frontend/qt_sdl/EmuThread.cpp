@@ -147,6 +147,7 @@ void EmuThread::run()
 
     bool fastforward = false;
     bool slowmo = false;
+    bool prevWifiActive = false;
     emuInstance->fastForwardToggled = false;
     emuInstance->slowmoToggled = false;
 
@@ -157,11 +158,47 @@ void EmuThread::run()
 
         emuInstance->inputProcess();
 
-        if (emuInstance->hotkeyPressed(HK_FrameLimitToggle)) emit windowLimitFPSChange();
+        bool wifiActive = emuInstance->isWifiActive();
+        if (wifiActive != prevWifiActive)
+        {
+            prevWifiActive = wifiActive;
+            if (wifiActive)
+            {
+                emuInstance->fastForwardToggled = false;
+                emuInstance->slowmoToggled = false;
+                lastTime = SDL_GetPerformanceCounter() * perfCountsSec;
+                frameLimitError = 0.0;
+                emuInstance->osdAddMessage(0xFFC040, "Online activo: velocidad 1x bloqueada");
+            }
+            else
+            {
+                emuInstance->osdAddMessage(0x80FF80, "Online finalizado: controles restaurados");
+            }
+        }
 
-        if (emuInstance->hotkeyPressed(HK_Pause)) emuTogglePause();
+        if (emuInstance->hotkeyPressed(HK_FrameLimitToggle))
+        {
+            if (wifiActive)
+                emuInstance->osdAddMessage(0xFFA0A0, "Limit Framerate bloqueado en modo online");
+            else
+                emit windowLimitFPSChange();
+        }
+
+        if (emuInstance->hotkeyPressed(HK_Pause))
+        {
+            if (wifiActive && emuStatus != emuStatus_Paused)
+                emuInstance->osdAddMessage(0xFFA0A0, "Pausa bloqueada en modo online");
+            else
+                emuTogglePause();
+        }
         if (emuInstance->hotkeyPressed(HK_Reset)) emuReset();
-        if (emuInstance->hotkeyPressed(HK_FrameStep)) emuFrameStep();
+        if (emuInstance->hotkeyPressed(HK_FrameStep))
+        {
+            if (wifiActive)
+                emuInstance->osdAddMessage(0xFFA0A0, "Frame Step bloqueado en modo online");
+            else
+                emuFrameStep();
+        }
 
         if (emuInstance->hotkeyPressed(HK_FullscreenToggle)) emit windowFullscreenToggle();
 
@@ -333,13 +370,30 @@ void EmuThread::run()
                 winUpdateCount = 0;
             }
             
-            if (emuInstance->hotkeyPressed(HK_FastForwardToggle)) emuInstance->fastForwardToggled = !emuInstance->fastForwardToggled;
-            if (emuInstance->hotkeyPressed(HK_SlowMoToggle)) emuInstance->slowmoToggled = !emuInstance->slowmoToggled;
+            if (emuInstance->hotkeyPressed(HK_FastForwardToggle))
+            {
+                if (wifiActive)
+                    emuInstance->osdAddMessage(0xFFA0A0, "Fast Forward bloqueado en modo online");
+                else
+                    emuInstance->fastForwardToggled = !emuInstance->fastForwardToggled;
+            }
+            if (emuInstance->hotkeyPressed(HK_SlowMoToggle))
+            {
+                if (wifiActive)
+                    emuInstance->osdAddMessage(0xFFA0A0, "Slow-Mo bloqueado en modo online");
+                else
+                    emuInstance->slowmoToggled = !emuInstance->slowmoToggled;
+            }
+
+            if (wifiActive && emuInstance->hotkeyPressed(HK_FastForward))
+                emuInstance->osdAddMessage(0xFFA0A0, "Fast Forward bloqueado en modo online");
+            if (wifiActive && emuInstance->hotkeyPressed(HK_SlowMo))
+                emuInstance->osdAddMessage(0xFFA0A0, "Slow-Mo bloqueado en modo online");
 
             if (emuInstance->hotkeyPressed(HK_AudioMuteToggle)) emuInstance->toggleAudioMute();
 
-            bool enablefastforward = emuInstance->hotkeyDown(HK_FastForward) | emuInstance->fastForwardToggled;
-            bool enableslowmo = emuInstance->hotkeyDown(HK_SlowMo) | emuInstance->slowmoToggled;
+            bool enablefastforward = !wifiActive && (emuInstance->hotkeyDown(HK_FastForward) | emuInstance->fastForwardToggled);
+            bool enableslowmo = !wifiActive && (emuInstance->hotkeyDown(HK_SlowMo) | emuInstance->slowmoToggled);
 
             if (useOpenGL)
             {
@@ -358,7 +412,10 @@ void EmuThread::run()
             slowmo = enableslowmo;
             emuInstance->updateFastForwardMute(fastforward);
 
-            if (slowmo) emuInstance->curFPS = emuInstance->slowmoFPS;
+            bool effectiveLimitFPS = wifiActive ? true : emuInstance->doLimitFPS;
+
+            if (wifiActive) emuInstance->curFPS = 59.8261;
+            else if (slowmo) emuInstance->curFPS = emuInstance->slowmoFPS;
             else if (fastforward) emuInstance->curFPS = emuInstance->fastForwardFPS;
             else if (!emuInstance->doLimitFPS && !emuInstance->doAudioSync) emuInstance->curFPS = 1000.0;
             else emuInstance->curFPS = emuInstance->targetFPS;
@@ -383,7 +440,7 @@ void EmuThread::run()
 
             if (frametimeStep < 0.001) frametimeStep = 0.001;
 
-            if (emuInstance->doLimitFPS)
+            if (effectiveLimitFPS)
             {
                 double curtime = SDL_GetPerformanceCounter() * perfCountsSec;
 

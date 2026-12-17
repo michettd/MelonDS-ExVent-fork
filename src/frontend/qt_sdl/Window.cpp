@@ -1040,7 +1040,7 @@ void MainWindow::onAppStateChanged(Qt::ApplicationState state)
     if (state == Qt::ApplicationInactive)
     {
         emuInstance->keyReleaseAll();
-        if (pauseOnLostFocus && emuThread->emuIsRunning())
+        if (pauseOnLostFocus && emuThread->emuIsRunning() && !emuInstance->isWifiActive())
             emuThread->emuPause();
     }
     else if (state == Qt::ApplicationActive)
@@ -1516,6 +1516,12 @@ void MainWindow::onEjectGBACart()
 
 void MainWindow::onSaveState()
 {
+    if (emuInstance->isWifiActive())
+    {
+        emuInstance->osdAddMessage(0xFFA0A0, "Save State bloqueado en modo online");
+        return;
+    }
+
     int slot = ((QAction*)sender())->data().toInt();
 
     QString filename;
@@ -1551,6 +1557,12 @@ void MainWindow::onSaveState()
 
 void MainWindow::onLoadState()
 {
+    if (emuInstance->isWifiActive())
+    {
+        emuInstance->osdAddMessage(0xFFA0A0, "Load State bloqueado en modo online");
+        return;
+    }
+
     int slot = ((QAction*)sender())->data().toInt();
 
     QString filename;
@@ -1594,6 +1606,12 @@ void MainWindow::onLoadState()
 
 void MainWindow::onUndoStateLoad()
 {
+    if (emuInstance->isWifiActive())
+    {
+        emuInstance->osdAddMessage(0xFFA0A0, "Undo State Load bloqueado en modo online");
+        return;
+    }
+
     emuThread->undoStateLoad();
 
     emuInstance->osdAddMessage(0, "State load undone");
@@ -1645,6 +1663,12 @@ void MainWindow::onPause(bool checked)
 
     if (checked)
     {
+        if (emuInstance->isWifiActive())
+        {
+            actPause->setChecked(false);
+            emuInstance->osdAddMessage(0xFFA0A0, "Pausa bloqueada en modo online");
+            return;
+        }
         emuThread->emuPause();
         pausedManually = true;
     }
@@ -1672,6 +1696,12 @@ void MainWindow::onStop()
 void MainWindow::onFrameStep()
 {
     if (!emuThread->emuIsActive()) return;
+
+    if (emuInstance->isWifiActive())
+    {
+        emuInstance->osdAddMessage(0xFFA0A0, "Frame Step bloqueado en modo online");
+        return;
+    }
 
     emuThread->emuFrameStep();
 }
@@ -2114,6 +2144,13 @@ void MainWindow::onChangeShowOSD(bool checked)
 
 void MainWindow::onChangeLimitFramerate(bool checked)
 {
+    if (!checked && emuInstance->isWifiActive())
+    {
+        actLimitFramerate->setChecked(true);
+        emuInstance->osdAddMessage(0xFFA0A0, "Limit Framerate bloqueado en modo online");
+        return;
+    }
+
     emuInstance->doLimitFPS = checked;
     globalCfg.SetBool("LimitFPS", emuInstance->doLimitFPS);
 }

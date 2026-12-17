@@ -350,6 +350,11 @@ bool EmuInstance::emuIsActive()
     return emuThread->emuIsActive();
 }
 
+bool EmuInstance::isWifiActive()
+{
+    return emuIsActive() && nds != nullptr && nds->Wifi.IsPoweredOn();
+}
+
 void EmuInstance::emuStop(StopReason reason)
 {
     if (reason != StopReason::External)
@@ -717,6 +722,9 @@ bool EmuInstance::savestateExists(int slot)
 
 bool EmuInstance::loadState(const std::string& filename)
 {
+    if (isWifiActive())
+        return false;
+
     Platform::FileHandle* file = Platform::OpenFile(filename, Platform::FileMode::Read);
     if (file == nullptr)
     { // If we couldn't open the state file...
@@ -774,6 +782,9 @@ bool EmuInstance::loadState(const std::string& filename)
 
 bool EmuInstance::saveState(const std::string& filename)
 {
+    if (isWifiActive())
+        return false;
+
     Platform::FileHandle* file = Platform::OpenFile(filename, Platform::FileMode::Write);
 
     if (file == nullptr)
@@ -815,6 +826,7 @@ bool EmuInstance::saveState(const std::string& filename)
 
 void EmuInstance::undoStateLoad()
 {
+    if (isWifiActive()) return;
     if (!savestateLoaded || !backupState) return;
 
     // Rewind the backup state and put it in load mode

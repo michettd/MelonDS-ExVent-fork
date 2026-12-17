@@ -172,6 +172,7 @@ public:
 
     const u8* GetMAC() const;
     const u8* GetBSSID() const;
+    bool IsPoweredOn() const { return PowerOn; }
 
 private:
     melonDS::NDS& NDS;

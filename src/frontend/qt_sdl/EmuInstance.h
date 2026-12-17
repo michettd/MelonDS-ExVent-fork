@@ -114,6 +114,7 @@ public:
     void osdAddMessage(unsigned int color, const char* fmt, ...);
 
     bool emuIsActive();
+    bool isWifiActive();
     void emuStop(melonDS::Platform::StopReason reason);
 
     bool usesOpenGL();
